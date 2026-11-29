@@ -89,13 +89,13 @@ export function startHero(canvas) {
   pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   scene.add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.025, transparent: true, opacity: 0.55 })));
 
-  let mx = 0, my = 0, scanning = 0;
+  let mx = 0, my = 0, scanning = 0, side = 1;
   addEventListener('pointermove', e => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; });
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
     const wide = w >= 860; camera.position.z = wide ? 12.5 : 21;
-    jaw.position.set(wide ? 2.6 : 0, wide ? 0.2 : 4.6, 0); dots.position.copy(jaw.position);
+    jaw.position.set(wide ? 2.6 * side : 0, wide ? 0.2 : 4.6, 0); dots.position.copy(jaw.position);
   }
   new ResizeObserver(resize).observe(canvas); resize();
 
@@ -120,5 +120,5 @@ export function startHero(canvas) {
     requestAnimationFrame(frame);
   }
   frame();
-  return { setScanning(v) { scanning = v; } };
+  return { setScanning(v) { scanning = v; }, setSide(v) { side = v; resize(); } };
 }

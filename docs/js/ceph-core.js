@@ -99,6 +99,11 @@ const pyRound = v => { const r = Math.round(v); return (Math.abs(v % 1) === 0.5 
  */
 export async function detectLandmarks(ort, sessions, gray, W, H) {
   // stage 1
+  const { coarse, cconf } = await coarseStage(ort, sessions, gray, W, H);
+  return refineStage(ort, sessions, gray, W, H, coarse, cconf);
+}
+
+async function coarseStage(ort, sessions, gray, W, H) {
   const small = clahe(resizeArea(gray, W, H, IN_W, IN_H), IN_W, IN_H);
   const x = new Float32Array(3 * IN_H * IN_W);
   for (let i = 0; i < IN_H * IN_W; i++) { const v = norm(small[i]); x[i] = v; x[i + IN_H * IN_W] = v; x[i + 2 * IN_H * IN_W] = v; }
@@ -106,6 +111,11 @@ export async function detectLandmarks(ort, sessions, gray, W, H) {
   const hm = o1.hm.data, h = IN_H / STRIDE, w = IN_W / STRIDE, n = 19;
   const sx = W / IN_W, sy = H / IN_H, coarse = [], cconf = [];
   for (let k = 0; k < n; k++) { const [p, pk] = decodeOne(hm, k * h * w, h, w); coarse.push([p[0] * sx, p[1] * sy]); cconf.push(pk); }
+  return { coarse, cconf };
+}
+
+async function refineStage(ort, sessions, gray, W, H, coarse, cconf) {
+  const n = 19;
   // stage 2: refine each point on a 96x96 patch at half resolution
   const RW = Math.floor(W * R_SCALE), RH = Math.floor(H * R_SCALE);
   const r = clahe(resizeArea(gray, W, H, RW, RH), RW, RH);
@@ -128,4 +138,35 @@ export async function detectLandmarks(ort, sessions, gray, W, H) {
     points.push([(corners[k][0] + p[0]) / R_SCALE, (corners[k][1] + p[1]) / R_SCALE]); conf.push(pk);
   }
   return { points, confidence: conf, coarseConfidence: cconf, coarsePoints: coarse };
+}
+
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+function variant(gray, W, H, flip, invert) {
+  if (!flip && !invert) return gray;
+  const out = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const v = gray[y * W + (flip ? W - 1 - x : x)]; out[y * W + x] = invert ? 255 - v : v;
+  }
+  return out;
+}
+
+/**
+ * Real-world X-rays come facing left or right, and sometimes as negatives (bone dark).
+ * Try each orientation/polarity with the fast first stage, keep the one the model is most
+ * confident about, then refine. Points are returned in the ORIGINAL image's coordinates.
+ */
+export async function detectBest(ort, sessions, gray, W, H, onStatus) {
+  const variants = [[false, false], [true, false], [false, true], [true, true]];
+  let best = null;
+  for (const [flip, invert] of variants) {
+    const g = variant(gray, W, H, flip, invert);
+    const { coarse, cconf } = await coarseStage(ort, sessions, g, W, H);
+    const score = mean(cconf);
+    if (!best || score > best.score) best = { flip, invert, g, coarse, cconf, score };
+    if (score > 0.6) break;                 // clearly a good read: no need to try the rest
+  }
+  onStatus && onStatus('Refining landmarks…');
+  const r = await refineStage(ort, sessions, best.g, W, H, best.coarse, best.cconf);
+  if (best.flip) for (const arr of [r.points, r.coarsePoints]) for (const p of arr) p[0] = W - 1 - p[0];
+  return { ...r, flipped: best.flip, inverted: best.invert, score: best.score };
 }
