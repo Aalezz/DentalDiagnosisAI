@@ -8,6 +8,8 @@
 4. **Lists considerations for the orthodontist**, adjusted for growth status (growing vs adult).
 5. **Flags landmarks the model is unsure of** (shown in red) so the clinician can check them, and exports a JSON report.
 
+**🌐 Use it online:** https://aalezz.github.io/DentalDiagnosisAI/. Upload a ceph and get the diagnosis and treatment considerations in your browser. The AI runs on your own device; the X-ray is never uploaded. The web app's source is in [`docs/`](docs/).
+
 ![Example analysis](docs/example.jpg)
 
 > ⚠️ **Clinical decision support only.** This tool does not replace an orthodontist. Every landmark,
